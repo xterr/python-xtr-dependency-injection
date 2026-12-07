@@ -131,9 +131,10 @@ def create_container(  # noqa: PLR0913 — the pipeline's inputs, plus the calle
         sources.append(("create_container(parameters=...)", parameters))
     merged = merge_parameters(sources)
     merged[ENV_PARAMETERS_ROOT] = env_tokens()
-    container = compile_container(
-        prepared.injectables, prepared.ordered, parameters=merged, concurrent_scoped_access=True
-    )
+    with prepared.report.boot.phase("container"):
+        container = compile_container(
+            prepared.injectables, prepared.ordered, parameters=merged, concurrent_scoped_access=True
+        )
     _ = prepared.finish_report()
     return container
 

@@ -4,7 +4,10 @@
 
 Every build records what it decided. `compiled.report` — and `KernelInterface.report` from
 inside the container — is a `KernelReport`; `report.render()` prints plain-text tables, and
-`render("bundles" | "configs" | "definitions" | "scan")` prints one section.
+`render("bundles" | "configs" | "definitions" | "scan" | "boot")` prints one section. The
+`boot` section — `report.boot`, a `BootReport` — gives each build phase's duration and the
+modules it loaded, then the modules loaded before the build and the peak memory: read it
+first when a process starts slowly.
 
 ```
 Bundles
@@ -22,6 +25,7 @@ With the console bundle active the same sections are commands:
 | `debug:bundles` | Which bundles are active and why — `listed`, `required`, skipped — which installed ones the application left out, and which application modules were set aside for a package not installed |
 | `debug:config [bundle]` | Each config's resolution steps and final value; placeholders print as `env(NAME)` |
 | `debug:container [--tag TAG]` | Every definition, in emission order |
+| `debug:boot` | What the build cost, phase by phase: durations, modules loaded, peak memory |
 
 `debug:bundles` is the first thing to run after adding or removing a package. A bundle under
 **Installed, not active** means the package is installed and nothing listed it.

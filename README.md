@@ -1396,13 +1396,39 @@ kernel  default                                                              NoC
 mail    default -> base shop.config:mail -> transform shop.config:mail_prod  MailConfig(host='smtp.internal:465')
 ```
 
-Render one section with `render("bundles" | "configs" | "definitions" | "scan")`. The console
-bundle exposes them as `debug:bundles`, `debug:config` and `debug:container`.
+Render one section with `render("bundles" | "configs" | "definitions" | "scan" | "boot")`. The
+console bundle exposes them as `debug:bundles`, `debug:config`, `debug:container` and
+`debug:boot`.
 
 The scan section lists the modules imported, the objects an environment condition left out,
 and the modules set aside where a listed bundle is not active (see
 [Development-only packages](#development-only-packages)); `report.scan.set_aside` holds them as
 `SetAsideReport` entries.
+
+The boot section says what the build cost: every phase — `bundle list`, `bundle resolution`,
+`scan`, `bundle build`, `compile`, `emission`, `container` — with its duration, the modules
+loaded once it ended and the packages that loaded the most during it, then how many modules
+were loaded before the build began and the process's peak memory. Most of a build is spent
+importing modules, so this is where a slow start shows which bundle or package to look at.
+`report.boot` holds it as a `BootReport` of `BootPhase` entries; every build records it.
+
+```
+Boot
+====
+Phase              Seconds  Modules  Loaded
+-----------------  -------  -------  ---------------------------------------------------------------------------------------------------------
+bundle list        0.716    3045     xtr_security_http +209, sqlalchemy +172, xtr_messenger +133, xtr_security_core +102, xtr_http_kernel +101
+bundle resolution  0.044    3131     xtr_http_client +44, httpx +23, click +12, idna +5, difflib +1
+scan               0.116    3341     shop +175, pydantic +23, xtr_scheduler +5, xtr_http_kernel +3
+bundle build       0.001    3341     -
+compile            0.093    3466     xtr_orm +24, xtr_security_jwt +22, xtr_http_kernel +10, xtr_messenger +10, xtr_translation +10
+emission           0.082    3466     -
+container          0.211    3466     -
+total              1.263    3466
+
+Modules loaded before the build: 679
+Peak memory: 176.6 MiB
+```
 
 ## Plain wireup — `integration.wireup`
 

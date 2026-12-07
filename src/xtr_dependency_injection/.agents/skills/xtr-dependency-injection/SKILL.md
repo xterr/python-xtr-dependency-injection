@@ -31,7 +31,7 @@ Writing a bundle for a library is a different job: load the skill
 | Share a scope | `async with unit_of_work(container) as unit:` |
 | Read the served request | `request: Request` in a route, `Injected[ServerRequestInterface]` in a route or service |
 | Boot it | `kernel.run(main)`, `await kernel.boot()`, or `setup(app, kernel)` for HTTP |
-| Check it | `debug:bundles`, `debug:config`, `debug:container` |
+| Check it | `debug:bundles`, `debug:config`, `debug:container`; a slow start: `debug:boot` |
 
 Imports come from `xtr_dependency_injection`; a bundle and its config come from
 `<package>.bundle`.

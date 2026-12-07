@@ -441,6 +441,20 @@ def test_a_package_without_bundles_module_yields_only_the_kernel_bundle() -> Non
     assert active == {"kernel"}
 
 
+def test_a_build_reports_what_each_of_its_phases_cost() -> None:
+    compiled = Kernel("tests.fixtures.app_kernel", env="dev", resources=()).build()
+
+    assert [phase.name for phase in compiled.report.boot.phases] == [
+        "bundle list",
+        "bundle resolution",
+        "scan",
+        "bundle build",
+        "compile",
+        "emission",
+        "container",
+    ]
+
+
 def test_a_bundles_module_failing_on_a_deeper_import_names_itself() -> None:
     kernel = Kernel("tests.fixtures.bundles_modules.deep_import", resources=())
 

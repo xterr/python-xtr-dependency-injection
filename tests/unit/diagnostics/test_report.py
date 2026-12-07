@@ -107,6 +107,7 @@ def test_rendering_everything_joins_every_section() -> None:
         "Configs",
         "Definitions",
         "Scan",
+        "Boot",
     ]
 
 
@@ -127,6 +128,16 @@ def test_the_builder_freezes_what_was_set_aside() -> None:
     report = builder.freeze()
 
     assert report.scan.set_aside == (SetAsideReport("app.seed", ("faker",)),)
+
+
+def test_the_builder_freezes_the_phases_it_recorded() -> None:
+    builder = ReportBuilder()
+    with builder.boot.phase("scan"):
+        pass
+
+    report = builder.freeze()
+
+    assert [phase.name for phase in report.boot.phases] == ["scan"]
 
 
 def test_the_scan_section_lists_what_was_set_aside() -> None:

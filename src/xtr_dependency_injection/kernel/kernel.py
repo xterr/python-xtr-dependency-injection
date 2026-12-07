@@ -306,7 +306,9 @@ class Kernel:
         """Run steps 1 to 6 and return the compiled container, not yet booted."""
         environment, debug = self.environment, self.debug
         _check_environment(environment, self._allowed_envs)
-        listed = self._bundles if self._bundles is not None else load_bundle_list(self.package)
+        report = ReportBuilder()
+        with report.boot.phase("bundle list"):
+            listed = self._bundles if self._bundles is not None else load_bundle_list(self.package)
         prepared = prepare(
             name=self.name,
             package=self.package,
@@ -318,6 +320,7 @@ class Kernel:
             exclude=self._scan_excludes,
             allowed_envs=self._allowed_envs,
             environ=self._environ,
+            report=report,
         )
         state = prepared.assembly.state
         parameters = merge_parameters(
@@ -327,12 +330,13 @@ class Kernel:
         # ``Autowire(env=...)`` injections read their placeholder from here, one
         # key per token, including those a hook or handler bound later adds.
         parameters[ENV_PARAMETERS_ROOT] = env_tokens()
-        container = compile_container(
-            prepared.injectables,
-            prepared.ordered,
-            parameters=parameters,
-            concurrent_scoped_access=self._concurrent_scoped_access,
-        )
+        with report.boot.phase("container"):
+            container = compile_container(
+                prepared.injectables,
+                prepared.ordered,
+                parameters=parameters,
+                concurrent_scoped_access=self._concurrent_scoped_access,
+            )
         frozen = prepared.finish_report()
         return CompiledKernel(
             container,
@@ -430,7 +434,8 @@ def assemble(  # noqa: PLR0913 — steps 3 to 5 need all of these.
         application_exclude=application_exclude,
         sets_aside=sets_aside,
     )
-    early = _early_scan(scanner, resources, bundles)
+    with report.boot.phase("scan"):
+        early = _early_scan(scanner, resources, bundles)
     state = BuildState(
         env=environment, debug=debug, bundles=tuple(active), configs={}, environ=environ
     )
@@ -438,20 +443,21 @@ def assemble(  # noqa: PLR0913 — steps 3 to 5 need all of these.
     state.scanned_decorators.extend(early.decorators)
     state.set_aside.extend(early.set_aside)
     state.set_aside_modules.update((entry.module, entry) for entry in scanner.set_aside)
-    _register_kernel_parameters(
-        state,
-        name=name,
-        package=package,
-        environment=environment,
-        debug=debug,
-        project_dir=project_dir,
-        bundles=bundles,
-    )
-    # Every parameter is known before the merge, which resolves configs against them.
-    for scanned in early.parameters:
-        values = call_parameters(cast("Callable[..., object]", scanned.obj))
-        state.add_parameters(Origin("app", scanned.name), values)
-    _prepare_container(state, bundles, early.compiler_passes)
+    with report.boot.phase("bundle build"):
+        _register_kernel_parameters(
+            state,
+            name=name,
+            package=package,
+            environment=environment,
+            debug=debug,
+            project_dir=project_dir,
+            bundles=bundles,
+        )
+        # Every parameter is known before the merge, which resolves configs against them.
+        for scanned in early.parameters:
+            values = call_parameters(cast("Callable[..., object]", scanned.obj))
+            state.add_parameters(Origin("app", scanned.name), values)
+        _prepare_container(state, bundles, early.compiler_passes)
     merge = MergeExtensionConfigurationPass(
         bundles=bundles,
         early=early,
@@ -461,7 +467,8 @@ def assemble(  # noqa: PLR0913 — steps 3 to 5 need all of these.
         given=given,
     )
     state.compiler.get_pass_config().set_merge_pass(merge)
-    state.compiler.compile(state)
+    with report.boot.phase("compile"):
+        state.compiler.compile(state)
     late = merge.late
     report.modules.extend(scanner.modules)
     report.skipped.extend(scanner.skipped)
@@ -518,20 +525,23 @@ def prepare(  # noqa: PLR0913 — each input is a separate build decision.
     allowed_envs: Sequence[str] | None = None,
     given: Sequence[object] = (),
     environ: Mapping[str, str] | None = None,
+    report: ReportBuilder | None = None,
 ) -> Prepared:
     """Run steps 1's aftermath through 5, then emit: the pipeline both entry points share.
 
     Chooses the bundles, records them, assembles the definitions, orders them
     and emits the wireup injectables — everything up to but not including the
     parameter merge and the container compilation, which the two entry points
-    do differently.
+    do differently. A ``report`` begun earlier — the kernel's, once it read the
+    bundle list — goes on recording; else one begins here.
     """
     core = KernelBundle()
     core.info.identify(
         name=name, package=package, environment=environment, debug=debug, project_dir=project_dir
     )
-    report = ReportBuilder()
-    resolved = resolve_bundles(core=core, listed=listed, env=environment)
+    report = report if report is not None else ReportBuilder()
+    with report.boot.phase("bundle resolution"):
+        resolved = resolve_bundles(core=core, listed=listed, env=environment)
     active = [type(bundle).metadata().name for bundle in resolved.bundles]
     core.info.activate(active)
     report.bundles.extend(resolved.reports)
@@ -557,14 +567,15 @@ def prepare(  # noqa: PLR0913 — each input is a separate build decision.
         sets_aside=bool(inactive_listed),
     )
     _log_set_aside(report.set_aside)
-    ordered = emission_order(assembly.state.store.entries(), assembly.state.forwards)
-    injectables = emit_injectables(
-        ordered,
-        assembly.decorations,
-        core.resetter.track,
-        singleton_guard=building_singleton if debug else None,
-    )
-    injectables.extend(service_locator_injectables(ordered))
+    with report.boot.phase("emission"):
+        ordered = emission_order(assembly.state.store.entries(), assembly.state.forwards)
+        injectables = emit_injectables(
+            ordered,
+            assembly.decorations,
+            core.resetter.track,
+            singleton_guard=building_singleton if debug else None,
+        )
+        injectables.extend(service_locator_injectables(ordered))
     return Prepared(
         core=core,
         report=report,

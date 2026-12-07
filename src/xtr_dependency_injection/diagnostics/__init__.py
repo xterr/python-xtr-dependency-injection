@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .boot_phase import BootPhase
+from .boot_report import BootReport
 from .report import (
     BundleReport,
     ConfigReport,
@@ -12,6 +14,8 @@ from .report import (
 )
 
 __all__ = [
+    "BootPhase",
+    "BootReport",
     "BundleReport",
     "ConfigReport",
     "DefinitionReport",

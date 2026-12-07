@@ -157,3 +157,18 @@ async def test_create_container_resolves_environment_variables() -> None:
 def test_create_container_refuses_a_parameter_set_twice() -> None:
     with pytest.raises(ParameterConflictError):
         _ = create_container([EchoBundle], parameters={"echo": {"greeting": "again"}})
+
+
+async def test_create_container_reports_what_each_of_its_phases_cost() -> None:
+    container = create_container([QuietBundle])
+
+    info = await container.get(KernelInterface)
+
+    assert [phase.name for phase in info.report.boot.phases] == [
+        "bundle resolution",
+        "scan",
+        "bundle build",
+        "compile",
+        "emission",
+        "container",
+    ]
