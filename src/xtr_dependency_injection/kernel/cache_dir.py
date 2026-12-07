@@ -16,7 +16,8 @@ def cache_dir(project_dir: Path, environment: str) -> Path:
     One directory per environment, so warming the cache of one never serves
     another, and ``cache:clear`` removes only its own. Everything in it can be
     rebuilt; keep ``var/`` out of version control. Nothing is created here:
-    the kernel creates it when it warms a cold cache at boot, as do the cache
-    commands.
+    every build outside ``test`` keeps the engine's factory code in its
+    ``container/`` folder, the kernel creates it when it warms a cold cache at
+    boot, and so do the cache commands.
     """
     return project_dir / "var" / "cache" / environment

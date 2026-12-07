@@ -25,6 +25,7 @@ import asyncio
 import importlib.util
 import logging
 import os
+import sys
 import warnings
 from collections.abc import Callable, Mapping
 from dataclasses import dataclass
@@ -40,6 +41,10 @@ from xtr_dependency_injection.bundle import KERNEL_BUNDLE, NoConfig
 from xtr_dependency_injection.bundle._absent_bundle import AbsentBundle
 from xtr_dependency_injection.bundle.bundle import AnyBundle, Bundle
 from xtr_dependency_injection.bundle.bundle_resolver import ListedBundles, resolve_bundles
+from xtr_dependency_injection.compiler._factory_code_cache import (
+    FACTORY_CODE_ROOT,
+    FactoryCodeCache,
+)
 from xtr_dependency_injection.compiler.merge_extension_configuration_pass import (
     MergeExtensionConfigurationPass,
 )
@@ -112,6 +117,10 @@ _DEBUG_DEFAULT_WARNED: set[str] = set()
 # environment name, per process.
 
 _LOGGER: Final = logging.getLogger("xtr_dependency_injection")
+
+_UNCACHED_ENVIRONMENT: Final = "test"
+"""The environment whose builds keep no factory code: a suite builds kernels by the
+hundred, each meant to start from nothing, and none should leave files behind."""
 
 
 @final
@@ -306,6 +315,7 @@ class Kernel:
         """Run steps 1 to 6 and return the compiled container, not yet booted."""
         environment, debug = self.environment, self.debug
         _check_environment(environment, self._allowed_envs)
+        project_dir = self.project_dir
         report = ReportBuilder()
         with report.boot.phase("bundle list"):
             listed = self._bundles if self._bundles is not None else load_bundle_list(self.package)
@@ -314,7 +324,7 @@ class Kernel:
             package=self.package,
             environment=environment,
             debug=debug,
-            project_dir=self.project_dir,
+            project_dir=project_dir,
             listed=listed,
             resources=self._resources if self._resources is not None else (self._package,),
             exclude=self._scan_excludes,
@@ -330,13 +340,17 @@ class Kernel:
         # ``Autowire(env=...)`` injections read their placeholder from here, one
         # key per token, including those a hook or handler bound later adds.
         parameters[ENV_PARAMETERS_ROOT] = env_tokens()
+        code_cache = _factory_code_cache(project_dir, environment)
         with report.boot.phase("container"):
             container = compile_container(
                 prepared.injectables,
                 prepared.ordered,
                 parameters=parameters,
                 concurrent_scoped_access=self._concurrent_scoped_access,
+                code_cache=code_cache,
             )
+        if code_cache is not None:
+            report.boot.factory_code(loaded=code_cache.loaded, compiled=code_cache.compiled)
         frozen = prepared.finish_report()
         return CompiledKernel(
             container,
@@ -596,6 +610,21 @@ def _check_environment(environment: str, allowed: Sequence[str] | None) -> None:
     """
     if allowed is not None and environment not in allowed:
         raise InvalidEnvironmentError(environment, tuple(allowed))
+
+
+def _factory_code_cache(project_dir: Path, environment: str) -> FactoryCodeCache | None:
+    """Return where this build keeps the engine's factory code; ``None`` in ``test``.
+
+    In the environment's cache directory, which ``cache:clear`` empties, in a
+    file per interpreter: compiled code is only ever read by the interpreter that
+    wrote it. A test session's plugin moves it out of the project.
+    """
+    if environment == _UNCACHED_ENVIRONMENT:
+        return None
+    root = FACTORY_CODE_ROOT.get()
+    directory = cache_dir(project_dir, environment) if root is None else root / environment
+    tag = sys.implementation.cache_tag or "python"
+    return FactoryCodeCache(directory / "container" / f"factories.{tag}.bin")
 
 
 def _early_scan(

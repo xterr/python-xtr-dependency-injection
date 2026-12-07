@@ -8,7 +8,9 @@ from tests.support.modules import scratch_modules
 
 __all__ = ["scratch_modules"]
 
-pytest_plugins = ["pytester"]
+# The kernel's own plugin keeps the factory code of every kernel a test builds out of this
+# package's directory.
+pytest_plugins = ["pytester", "xtr_dependency_injection.testing.pytest_plugin"]
 
 # Fixture packages are scanned by the tests, not collected: some of their
 # modules raise on import, to prove a scan never imports them.

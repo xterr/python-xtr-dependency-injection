@@ -6,8 +6,9 @@ Every build records what it decided. `compiled.report` — and `KernelInterface.
 inside the container — is a `KernelReport`; `report.render()` prints plain-text tables, and
 `render("bundles" | "configs" | "definitions" | "scan" | "boot")` prints one section. The
 `boot` section — `report.boot`, a `BootReport` — gives each build phase's duration and the
-modules it loaded, then the modules loaded before the build and the peak memory: read it
-first when a process starts slowly.
+modules it loaded, then the modules loaded before the build, the peak memory and how many
+factories the build loaded from the factory code cache or compiled: read it first when a
+process starts slowly.
 
 ```
 Bundles

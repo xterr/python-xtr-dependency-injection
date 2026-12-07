@@ -15,12 +15,15 @@ when copying a factory, keeping the mark out of the clone.
 from __future__ import annotations
 
 import inspect
+from contextlib import contextmanager
+from contextvars import ContextVar
 from functools import reduce
 from operator import or_
 from types import UnionType
 from typing import TYPE_CHECKING, Annotated, Any, cast, get_args, get_origin
 
 import wireup
+from wireup.ioc import factory_compiler
 from wireup.ioc.registry import _function_get_unwrapped_return_type
 from wireup.ioc.type_analysis import analyze_type
 
@@ -31,15 +34,19 @@ from xtr_dependency_injection.exception import InvalidArgumentError, InvalidArgu
 from xtr_dependency_injection.exception._type_aliases import without_type_aliases
 
 if TYPE_CHECKING:
-    from collections.abc import Callable, Hashable, Mapping
+    from collections.abc import Callable, Generator, Hashable, Mapping
+    from types import CodeType
 
     from wireup import AsyncContainer
 
     from xtr_dependency_injection.builder.definition import Definition
 
+    from ._factory_code_cache import FactoryCodeCache
+
 __all__ = [
     "REGISTRATION_ATTRIBUTE",
     "built_type",
+    "caching_factory_code",
     "is_registered",
     "key_type",
     "mark_bare_locator_injections",
@@ -50,6 +57,38 @@ __all__ = [
 
 REGISTRATION_ATTRIBUTE = "__wireup_registration__"
 """Where ``@injectable`` records its declaration on what it marks."""
+
+_FACTORY_CODE: ContextVar[FactoryCodeCache | None] = ContextVar("xtr_factory_code", default=None)
+"""The cache the container being created compiles its factories through, when it has one."""
+
+
+@contextmanager
+def caching_factory_code(cache: FactoryCodeCache | None) -> Generator[None]:
+    """Have the engine compile the factories of a container created inside through ``cache``.
+
+    The engine compiles each factory's source with the builtin ``compile``,
+    read as a global of its factory compiler module. That name is pointed, once,
+    at a function asking the cache active in the current context, so a container
+    created in another thread or task, or with no cache, compiles as ever.
+    """
+    if cache is None:
+        yield
+        return
+    if vars(factory_compiler).get("compile") is not _compile:
+        # The engine's module reads ``compile`` as a global; its own name shadows the builtin.
+        setattr(factory_compiler, "compile", _compile)  # noqa: B010 — no such attribute to type
+    token = _FACTORY_CODE.set(cache)
+    try:
+        yield
+    finally:
+        _FACTORY_CODE.reset(token)
+
+
+def _compile(source: str, filename: str, mode: str) -> CodeType:
+    cache = _FACTORY_CODE.get()
+    if cache is None:
+        return compile(source, filename, mode)
+    return cache.compile(source, filename, mode)
 
 
 def is_registered(container: AsyncContainer, service: type, qualifier: Hashable | None) -> bool:

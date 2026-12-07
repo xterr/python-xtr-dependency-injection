@@ -31,7 +31,7 @@ from ._registration import (
     resolving_instance_factory,
     synthesize_class_factory,
 )
-from ._wireup_bridge import key_type
+from ._wireup_bridge import caching_factory_code, key_type
 from .before_after_sorter import sort_with_priorities
 from .resettable_service_pass import RESET_TAG
 
@@ -42,6 +42,8 @@ if TYPE_CHECKING:
     from wireup import AsyncContainer
 
     from xtr_dependency_injection.builder.definition import Definition, ServiceKey
+
+    from ._factory_code_cache import FactoryCodeCache
 
 __all__ = ["Decoration", "compile_container", "emission_order", "emit_injectables"]
 
@@ -171,6 +173,7 @@ def compile_container(
     *,
     parameters: dict[str, object],
     concurrent_scoped_access: bool,
+    code_cache: FactoryCodeCache | None = None,
 ) -> AsyncContainer:
     """Build the wireup container from ``injectables``.
 
@@ -179,6 +182,9 @@ def compile_container(
         definitions: The definitions they realize, to name origins in errors.
         parameters: wireup's ``config=``.
         concurrent_scoped_access: Passed to wireup.
+        code_cache: Where the engine's compiled factory code is kept between
+            builds — loaded where it holds a factory's code, saved once the
+            container is created; ``None`` compiles every factory.
 
     Raises:
         ContainerCompilationError: The engine refused to compile the
@@ -187,17 +193,21 @@ def compile_container(
             unknown-dependency failure is reworded to name the fix.
     """
     try:
-        return wireup.create_async_container(
-            injectables=injectables,
-            config=parameters,
-            concurrent_scoped_access=concurrent_scoped_access,
-        )
+        with caching_factory_code(code_cache):
+            container = wireup.create_async_container(
+                injectables=injectables,
+                config=parameters,
+                concurrent_scoped_access=concurrent_scoped_access,
+            )
     except WireupError as error:
         _note_origins(error, definitions)
         wrapped = ContainerCompilationError(_compilation_reason(error))
         for note in getattr(error, "__notes__", ()):
             wrapped.add_note(note)
         raise wrapped from error
+    if code_cache is not None:
+        code_cache.save()
+    return container
 
 
 def _emit(

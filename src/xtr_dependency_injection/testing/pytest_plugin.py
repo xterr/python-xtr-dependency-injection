@@ -1,4 +1,4 @@
-"""Opt-in pytest fixtures for applications built on a kernel.
+"""Opt-in pytest fixtures for applications and libraries built on a kernel.
 
 Enable it in ``conftest.py`` and override ``xtr_kernel``::
 
@@ -10,7 +10,10 @@ Enable it in ``conftest.py`` and override ``xtr_kernel``::
         return kernel
 
 Tests then take ``booted_kernel`` or ``container``. Async tests run through
-anyio.
+anyio. Every test of the session keeps the factory code of the kernels it
+builds in the session's temporary directory rather than the project's cache
+directory, so a suite building kernels for ``dev`` or ``prod`` leaves nothing
+in the project.
 """
 
 from __future__ import annotations
@@ -19,17 +22,31 @@ from typing import TYPE_CHECKING
 
 import pytest
 
+from xtr_dependency_injection.compiler._factory_code_cache import FACTORY_CODE_ROOT
+
 from . import boot_for_test
 
 if TYPE_CHECKING:
-    from collections.abc import AsyncIterator
+    from collections.abc import AsyncIterator, Iterator
+    from pathlib import Path
 
     from xtr_service_contracts import ContainerInterface
 
     from xtr_dependency_injection.kernel.booted_kernel import BootedKernel
     from xtr_dependency_injection.kernel.kernel import Kernel
 
-__all__ = ["booted_kernel", "container", "xtr_kernel"]
+__all__ = ["booted_kernel", "container", "xtr_factory_code_root", "xtr_kernel"]
+
+
+@pytest.fixture(autouse=True, scope="session")
+def xtr_factory_code_root(tmp_path_factory: pytest.TempPathFactory) -> Iterator[Path]:
+    """Keep the factory code of every kernel the session builds in its temporary directory."""
+    root = tmp_path_factory.mktemp("factory-code")
+    token = FACTORY_CODE_ROOT.set(root)
+    try:
+        yield root
+    finally:
+        FACTORY_CODE_ROOT.reset(token)
 
 
 @pytest.fixture

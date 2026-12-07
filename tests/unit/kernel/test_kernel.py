@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+import sys
+from contextlib import contextmanager
 from pathlib import Path
 from typing import TYPE_CHECKING
 
 import pytest
 from wireup import Injected  # noqa: TC002 — main's annotations are read at runtime.
 
+import xtr_dependency_injection.kernel.kernel as kernel_module
 from tests.fixtures.app_kernel.processing import Marker
 from tests.fixtures.app_kernel.services import DevOnly, Greeter
 from tests.fixtures.app_with_bundles import ListedBundle
@@ -19,6 +22,8 @@ from tests.support.bundles import (
     FailingBootBundle,
     Plugin,
 )
+from xtr_dependency_injection.compiler._factory_code_cache import FACTORY_CODE_ROOT
+from xtr_dependency_injection.diagnostics import FactoryCodeReport
 from xtr_dependency_injection.exception import (
     BundleDefinitionError,
     DuplicateServiceError,
@@ -33,7 +38,7 @@ from xtr_dependency_injection.kernel.kernel import _DEBUG_DEFAULT_WARNED
 from xtr_dependency_injection.runtime.services_resetter import ServicesResetter
 
 if TYPE_CHECKING:
-    from collections.abc import Iterator, Mapping
+    from collections.abc import Callable, Generator, Iterator, Mapping
 
     from xtr_dependency_injection.bundle.bundle import AnyBundle
 
@@ -453,6 +458,58 @@ def test_a_build_reports_what_each_of_its_phases_cost() -> None:
         "emission",
         "container",
     ]
+
+
+def _caching_in(directory: Path) -> Callable[[Path, str], Path]:
+    """Stand in for ``cache_dir``: every environment's cache under ``directory``."""
+
+    def cache_dir(project_dir: Path, environment: str) -> Path:
+        del project_dir
+        return directory / environment
+
+    return cache_dir
+
+
+@contextmanager
+def _factory_code_in(directory: Path | None) -> Generator[None]:
+    """Keep factory code in ``directory`` — the project's cache directory for ``None``."""
+    token = FACTORY_CODE_ROOT.set(directory)
+    try:
+        yield
+    finally:
+        FACTORY_CODE_ROOT.reset(token)
+
+
+def test_a_build_keeps_its_factory_code_for_the_next(tmp_path: Path) -> None:
+    kernel = Kernel("tests.fixtures.app_kernel", env="dev", resources=())
+    with _factory_code_in(tmp_path):
+        first = kernel.build().report.boot.factory_code
+
+        second = kernel.build().report.boot.factory_code
+
+    assert first is not None
+    assert first.compiled > 0
+    assert second == FactoryCodeReport(loaded=first.compiled, compiled=0)
+
+
+def test_a_build_keeps_its_factory_code_in_the_environment_cache_directory(
+    monkeypatch: pytest.MonkeyPatch, tmp_path: Path
+) -> None:
+    monkeypatch.setattr(kernel_module, "cache_dir", _caching_in(tmp_path))
+    with _factory_code_in(None):
+        _ = Kernel("tests.fixtures.app_kernel", env="prod", resources=()).build()
+
+    assert [path.name for path in (tmp_path / "prod" / "container").iterdir()] == [
+        f"factories.{sys.implementation.cache_tag}.bin"
+    ]
+
+
+def test_a_build_for_the_test_environment_keeps_no_factory_code(tmp_path: Path) -> None:
+    with _factory_code_in(tmp_path):
+        report = Kernel("tests.fixtures.app_kernel", env="test", resources=()).build().report
+
+    assert report.boot.factory_code is None
+    assert not (tmp_path / "test").exists()
 
 
 def test_a_bundles_module_failing_on_a_deeper_import_names_itself() -> None:

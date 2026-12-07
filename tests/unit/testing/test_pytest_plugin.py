@@ -45,6 +45,22 @@ async def test_booted(booted_kernel) -> None:
     pass
 """
 
+BUILDS_FOR_DEV = """
+from pathlib import Path
+
+from xtr_dependency_injection import Kernel
+from xtr_dependency_injection.compiler._factory_code_cache import FACTORY_CODE_ROOT
+
+
+def test_build(xtr_factory_code_root) -> None:
+    report = Kernel("shop", env="dev", bundles={}, resources=()).build().report
+
+    assert report.boot.factory_code.compiled > 0
+    assert FACTORY_CODE_ROOT.get() == xtr_factory_code_root
+    assert any((xtr_factory_code_root / "dev" / "container").iterdir())
+    assert not (Path.cwd() / "var").exists()
+"""
+
 
 def test_the_fixtures_boot_the_overridden_kernel(pytester: pytest.Pytester) -> None:
     _ = pytester.makeconftest(CONFTEST)
@@ -63,3 +79,15 @@ def test_the_kernel_fixture_must_be_overridden(pytester: pytest.Pytester) -> Non
 
     result.assert_outcomes(errors=1)
     result.stdout.fnmatch_lines(["*override the xtr_kernel fixture*"])
+
+
+def test_a_session_keeps_factory_code_out_of_the_project(pytester: pytest.Pytester) -> None:
+    _ = pytester.makeconftest(CONFTEST)
+    _ = pytester.makefile(".toml", pyproject='[project]\nname = "shop"\nversion = "1"\n')
+    _ = pytester.mkpydir("shop")
+    _ = pytester.makepyfile(test_build=BUILDS_FOR_DEV)
+    pytester.syspathinsert()
+
+    result = pytester.runpytest_subprocess()
+
+    result.assert_outcomes(passed=1)

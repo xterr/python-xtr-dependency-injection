@@ -87,6 +87,9 @@ class Site:
   share files. Keep `var/` out of version control.
 - `kernel.cache_dir` (`var/cache/<environment>` under the project) is the environment's
   rebuildable cache; `kernel.build_dir`, for what is only ever read, is the same directory.
+  Every build outside `test` keeps the engine's compiled factory code there
+  (`container/factories.<interpreter>.bin`): keyed by the generated source, it never goes stale
+  and never needs clearing by hand.
 - `kernel.log_dir` (`var/log` under the project) is where the processes write logs; it is
   shared across environments, not scoped to one.
 - At runtime a service reads the compiled parameters by injecting `ContainerBagInterface`.

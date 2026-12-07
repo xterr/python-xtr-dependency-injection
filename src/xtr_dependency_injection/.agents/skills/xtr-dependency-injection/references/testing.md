@@ -37,6 +37,7 @@ def xtr_kernel() -> Kernel:
 | `xtr_kernel` | Your kernel. Fails until you override it |
 | `booted_kernel` | A kernel booted for `test`, shut down after the test |
 | `container` | `booted_kernel.container` |
+| `xtr_factory_code_root` | Used by every test: where the session's kernels keep their factory code — the session's temporary directory, never the project |
 
 ```python
 @pytest.mark.anyio

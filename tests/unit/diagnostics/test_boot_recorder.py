@@ -7,6 +7,7 @@ from types import ModuleType
 import pytest
 
 from xtr_dependency_injection.diagnostics._boot_recorder import BootRecorder
+from xtr_dependency_injection.diagnostics.factory_code_report import FactoryCodeReport
 
 
 def test_phases_are_recorded_in_the_order_they_ran() -> None:
@@ -72,3 +73,15 @@ def test_peak_memory_is_not_measured_where_the_platform_has_no_resource_module(
     monkeypatch.setitem(sys.modules, "resource", None)
 
     assert BootRecorder().freeze().peak_memory is None
+
+
+def test_the_report_says_what_the_factory_code_cache_did() -> None:
+    recorder = BootRecorder()
+
+    recorder.factory_code(loaded=40, compiled=2)
+
+    assert recorder.freeze().factory_code == FactoryCodeReport(loaded=40, compiled=2)
+
+
+def test_a_build_without_a_factory_code_cache_reports_none() -> None:
+    assert BootRecorder().freeze().factory_code is None

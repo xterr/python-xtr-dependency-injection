@@ -10,6 +10,7 @@ from typing import TYPE_CHECKING, Final, final
 
 from .boot_phase import BootPhase
 from .boot_report import BootReport
+from .factory_code_report import FactoryCodeReport
 
 if TYPE_CHECKING:
     from collections.abc import Generator
@@ -30,12 +31,13 @@ class BootRecorder:
     millisecond — so every build records, and no setting turns it on.
     """
 
-    __slots__ = ("_modules_at_start", "_phases")
+    __slots__ = ("_factory_code", "_modules_at_start", "_phases")
 
     def __init__(self) -> None:
         """Start recording: what is loaded now was loaded before the build."""
         self._modules_at_start = len(sys.modules)
         self._phases: list[BootPhase] = []
+        self._factory_code: FactoryCodeReport | None = None
 
     @contextmanager
     def phase(self, name: str) -> Generator[None]:
@@ -50,9 +52,15 @@ class BootRecorder:
         loaded = tuple(sorted(added.items(), key=lambda item: (-item[1], item[0]))[:_SHOWN])
         self._phases.append(BootPhase(name, seconds, len(after), loaded))
 
+    def factory_code(self, *, loaded: int, compiled: int) -> None:
+        """Record how many factories the build loaded from the cache, and how many it compiled."""
+        self._factory_code = FactoryCodeReport(loaded=loaded, compiled=compiled)
+
     def freeze(self) -> BootReport:
         """Return the phases recorded so far, and the process's peak memory now."""
-        return BootReport(self._modules_at_start, tuple(self._phases), _peak_memory())
+        return BootReport(
+            self._modules_at_start, tuple(self._phases), _peak_memory(), self._factory_code
+        )
 
 
 def _peak_memory() -> int | None:
