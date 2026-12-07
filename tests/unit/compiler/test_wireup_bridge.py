@@ -1,22 +1,32 @@
-"""The key a factory is registered under, read through the ``type`` aliases its return holds.
+"""The engine bridge: the key a factory is registered under, and the code its factories become.
 
 ``key_type`` must name the key the engine registers the factory's clone under; with an alias
 left in the return, the two disagreed — or the build crashed walking the alias's ``__mro__``.
+
+The engine's factory code, cached or not, is compiled with the ``__future__`` features of the
+engine's own module: what the builtin ``compile`` would give, called from there.
 """
 
 from __future__ import annotations
+import __future__
 
 from collections.abc import AsyncIterator, Callable, Iterator
-from typing import TYPE_CHECKING, Annotated
+from typing import TYPE_CHECKING, Annotated, cast
 
 import pytest
+from wireup.ioc import factory_compiler
 
+from xtr_dependency_injection.compiler._factory_code_cache import FactoryCodeCache
 from xtr_dependency_injection.compiler._registration import clone_function
-from xtr_dependency_injection.compiler._wireup_bridge import key_type
+from xtr_dependency_injection.compiler._wireup_bridge import caching_factory_code, key_type
 from xtr_dependency_injection.exception import InvalidArgumentTypeError
 
 if TYPE_CHECKING:
-    from types import FunctionType
+    from pathlib import Path
+    from types import CodeType, FunctionType
+
+_POSTPONED = __future__.annotations.compiler_flag
+_SOURCE = "def factory():\n    return 42\n"
 
 
 class Mailer:
@@ -125,3 +135,30 @@ def test_the_clone_of_an_alias_free_factory_keeps_its_return_as_written(
 
     # Written as a string here, under the future import, and left so.
     assert clone.__annotations__["return"] == factory.__annotations__["return"]
+
+
+def _engine_compile(source: str) -> CodeType:
+    """Compile ``source`` as the engine does: through the name its module reads ``compile`` by."""
+    engine = cast("Callable[[str, str, str], CodeType]", vars(factory_compiler)["compile"])
+    return engine(source, "<factory>", "exec")
+
+
+def test_cached_factory_code_has_the_features_of_the_engine_module(tmp_path: Path) -> None:
+    with caching_factory_code(FactoryCodeCache(tmp_path / "factories.bin")):
+        code = _engine_compile(_SOURCE)
+
+    assert code.co_flags & _POSTPONED
+
+
+def test_factory_code_has_no_feature_the_engine_module_lacks(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # An engine release without the future import: its code must not gain it from this package.
+    monkeypatch.delattr(factory_compiler, "annotations")
+
+    with caching_factory_code(FactoryCodeCache(tmp_path / "factories.bin")):
+        cached = _engine_compile(_SOURCE)
+    uncached = _engine_compile(_SOURCE)
+
+    assert not cached.co_flags & _POSTPONED
+    assert not uncached.co_flags & _POSTPONED

@@ -13,6 +13,12 @@ argument — writes different source, which is compiled and kept like any other;
 a changed method body is not in the source at all, since the generated code
 calls the factory it is handed at run time. Nothing here can go stale, so
 nothing ever needs clearing by hand.
+
+The file starts with a marker and a digest of what follows. A file damaged on
+disk, cut short, or written by an earlier release fails that check before any
+of it is read as code, and is a cold cache: unchecked, a single flipped byte
+can make a code object that loads and differs from what its source compiles
+to, or one the interpreter refuses with a ``SystemError``.
 """
 
 from __future__ import annotations
@@ -33,8 +39,11 @@ if TYPE_CHECKING:
 __all__ = ["FACTORY_CODE_ROOT", "FactoryCodeCache"]
 
 _LOGGER: Final = logging.getLogger("xtr_dependency_injection")
-_UNREADABLE: Final = (OSError, EOFError, ValueError, TypeError)
-"""What reading a missing, truncated or foreign file raises: each is a cold cache."""
+_MARKER: Final = b"xtr-factory-code\x00\x02"
+"""What the file starts with: its format, version 2 — the first had no digest."""
+_DIGEST_SIZE: Final = 16
+_UNREADABLE: Final = (EOFError, ValueError, TypeError)
+"""What unmarshalling a checked payload could still raise; each is a cold cache."""
 
 FACTORY_CODE_ROOT: Final[ContextVar[Path | None]] = ContextVar(
     "xtr_factory_code_root", default=None
@@ -65,16 +74,17 @@ class FactoryCodeCache:
         self.loaded = 0
         self.compiled = 0
 
-    def compile(self, source: str, filename: str, mode: str) -> CodeType:
+    def compile(self, source: str, filename: str, mode: str, *, flags: int) -> CodeType:
         """Return the code of ``source``: kept from an earlier build, or compiled now.
 
-        Compiled here, in a module with the same ``__future__`` imports as the
-        engine's own, so the code is the code the engine would have compiled.
+        ``flags`` are the ``__future__`` features to compile with, and the only
+        ones: none come from this module, so the code is the code the engine's
+        module gets compiling the same source with the same features.
         """
-        key = _key(source, filename, mode)
+        key = _key(source, filename, mode, flags)
         code = self._known.get(key)
         if code is None:
-            code = compile(source, filename, mode)
+            code = compile(source, filename, mode, flags=flags, dont_inherit=True)
             self.compiled += 1
         else:
             self.loaded += 1
@@ -93,7 +103,8 @@ class FactoryCodeCache:
         temporary = self._path.with_name(f"{self._path.name}.{secrets.token_hex(8)}")
         try:
             self._path.parent.mkdir(parents=True, exist_ok=True)
-            _ = temporary.write_bytes(marshal.dumps(self._used))
+            payload = marshal.dumps(self._used)
+            _ = temporary.write_bytes(_MARKER + _digest(payload) + payload)
             _ = temporary.replace(self._path)
         except OSError as error:
             with suppress(OSError):
@@ -101,18 +112,31 @@ class FactoryCodeCache:
             _LOGGER.debug("factory code not kept in %s: %s", self._path, error)
 
 
-def _key(source: str, filename: str, mode: str) -> str:
+def _key(source: str, filename: str, mode: str, flags: int) -> str:
     """Name the code of ``source``: the bytecode format, how it is compiled, and the text."""
-    text = f"{MAGIC_NUMBER.hex()}\0{mode}\0{filename}\0{source}"
+    text = f"{MAGIC_NUMBER.hex()}\0{mode}\0{flags}\0{filename}\0{source}"
     return hashlib.blake2b(text.encode(), digest_size=16).hexdigest()
 
 
+def _digest(payload: bytes | memoryview) -> bytes:
+    return hashlib.blake2b(payload, digest_size=_DIGEST_SIZE).digest()
+
+
 def _read(path: Path) -> dict[str, CodeType]:
+    """Return the entries ``path`` holds, or none when it is missing, foreign or damaged."""
     try:
-        # The file is this kernel's own, in its own cache directory: whoever can write
-        # there can write the bytecode the interpreter imports beside it just as well.
-        loaded = cast("object", marshal.loads(path.read_bytes()))  # noqa: S302 — see above
-    except _UNREADABLE:
+        data = path.read_bytes()
+    except OSError:
+        return {}
+    start = len(_MARKER) + _DIGEST_SIZE
+    payload = memoryview(data)[start:]
+    if data[: len(_MARKER)] != _MARKER or data[len(_MARKER) : start] != _digest(payload):
+        return {}
+    try:
+        # The file is this kernel's own, in its own cache directory, and its digest holds:
+        # whoever can write there can write the bytecode imported beside it just as well.
+        loaded = cast("object", marshal.loads(payload))  # noqa: S302 — see above
+    except _UNREADABLE:  # pragma: no cover — a payload whose digest holds is one this wrote
         return {}
     if not isinstance(loaded, dict):
         return {}

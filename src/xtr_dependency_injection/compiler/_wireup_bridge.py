@@ -13,6 +13,7 @@ when copying a factory, keeping the mark out of the clone.
 """
 
 from __future__ import annotations
+import __future__
 
 import inspect
 from contextlib import contextmanager
@@ -69,7 +70,9 @@ def caching_factory_code(cache: FactoryCodeCache | None) -> Generator[None]:
     The engine compiles each factory's source with the builtin ``compile``,
     read as a global of its factory compiler module. That name is pointed, once,
     at a function asking the cache active in the current context, so a container
-    created in another thread or task, or with no cache, compiles as ever.
+    created in another thread or task, or with no cache, compiles as ever:
+    either way with the ``__future__`` features of the engine's module, which
+    the builtin, called from there, would have taken from it.
     """
     if cache is None:
         yield
@@ -85,10 +88,23 @@ def caching_factory_code(cache: FactoryCodeCache | None) -> Generator[None]:
 
 
 def _compile(source: str, filename: str, mode: str) -> CodeType:
+    flags = _engine_features()
     cache = _FACTORY_CODE.get()
     if cache is None:
-        return compile(source, filename, mode)
-    return cache.compile(source, filename, mode)
+        return compile(source, filename, mode, flags=flags, dont_inherit=True)
+    return cache.compile(source, filename, mode, flags=flags)
+
+
+def _engine_features() -> int:
+    """Return, as compiler flags, the ``__future__`` features of the engine's module."""
+    feature_type = type(__future__.annotations)
+    engine = vars(factory_compiler)
+    flags = 0
+    for name in __future__.all_feature_names:
+        feature: object = engine.get(name)
+        if isinstance(feature, feature_type):
+            flags |= feature.compiler_flag
+    return flags
 
 
 def is_registered(container: AsyncContainer, service: type, qualifier: Hashable | None) -> bool:

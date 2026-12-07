@@ -1237,6 +1237,8 @@ only what the last build used.
 - The `test` environment keeps no cache: its builds compile every factory and write nothing.
 - A directory that cannot be written — a read-only installation — leaves the build uncached,
   never failed. Write it at image build by running any command once, `cache:warmup` say.
+- The file carries a digest of its content, checked before any of it is read as code: a file
+  damaged on disk, cut short, or written by an earlier release is a cold cache, never failed.
 - `cache:clear` removes it with the rest of the environment's cache.
 - `debug:boot` says how many factories the last build loaded and how many it compiled.
 - The testing plugin keeps the factory code of the kernels a suite builds for other
