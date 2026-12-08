@@ -23,7 +23,8 @@ Wiring an *application* is a different job: load the skill `xtr-dependency-injec
 | See every definition | `def process(self, builder)` |
 | Async startup / cleanup | `async def boot(self)` / `async def shutdown(self)`, reading `self.container` |
 | Hard peer | `@required_bundle(LoggingBundle)` |
-| Optional peer | `@required_bundle("xtr_logging.bundle:LoggingBundle", ignore_on_invalid=True)` |
+| Optional peer, harmless to activate | `@required_bundle("xtr_logging.bundle:LoggingBundle", ignore_on_invalid=True)` |
+| Optional peer the application decides on | no declaration; `bundle_active(builder, "orm")` before wiring |
 | Is a peer there? | `bundle_active(builder, "logging")` |
 | A service only if present | `await optional_service(container, LoggerInterface, "mail")` |
 | Prove zero config | `await assert_zero_config(MailBundle)` |
@@ -222,6 +223,11 @@ records its origin.
 A required bundle is pulled in recursively and inherits the requirer's activity per
 environment; it boots before its requirer. A hard peer that cannot be resolved is a
 `MissingBundleError`. A bundle may not require itself.
+
+A declared peer is forced active wherever its requirer is, even over the application's own
+flags for it. Declare an optional peer only when activating it for an application that merely
+installed its package is harmless — a logging channel. Otherwise declare nothing and branch on
+`bundle_active` alone, so the application decides whether the peer runs.
 
 Then branch on what actually arrived:
 

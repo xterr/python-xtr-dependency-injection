@@ -213,7 +213,8 @@ missing from the application or from an installed package is a `ResourceImportEr
 
 A bundle declares peers with the repeatable `@required_bundle` decorator. Required bundles
 are pulled in recursively; a required class
-inherits the requirer's activity in each environment. A string `"module:Class"` target is
+inherits the requirer's activity in each environment — over the flags the application listed
+it with. A string `"module:Class"` target is
 imported lazily by the resolver, and with `ignore_on_invalid=True` is skipped silently when
 its module is not installed.
 
@@ -227,6 +228,12 @@ from acme_logging.bundle import LoggingBundle
 @as_bundle("mail", config=MailConfig)
 class MailBundle(Bundle[MailConfig]): ...
 ```
+
+A declared peer is forced active wherever its requirer is, so declare an optional one only when
+activating it for an application that merely installed its package is harmless — a metrics
+exporter with nothing to export until asked, say. Otherwise declare nothing, and wire what needs
+the peer only when [`bundle_active(builder, name)`](#helpers-for-bundles) says the application
+activated it.
 
 The kernel bundle is always first, always active. Bundles are otherwise ordered by
 `@required_bundle` topologically (a required bundle boots before its requirer), with ties
