@@ -85,6 +85,7 @@ PUBLIC = {
     "open_unit_of",
     "__version__",
     "BUNDLE_PASS_PRIORITY",
+    "alias_by_priority",
     "sort_with_priorities",
     "ScopeFactoryInterface",
     "UNIT_PARTICIPANT_TAG",

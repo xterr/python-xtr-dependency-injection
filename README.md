@@ -434,9 +434,10 @@ class MailConfig:
 
 **Parameters** are values injected with `Annotated[str, Autowire(param="...")]`. The kernel
 provides `kernel.name`, `kernel.package`, `kernel.environment`, `kernel.debug`, `kernel.project_dir`,
-`kernel.share_dir`, `kernel.cache_dir`, `kernel.build_dir`, `kernel.log_dir` and `kernel.bundles`
+`kernel.share_dir`, `kernel.cache_dir`, `kernel.build_dir`, `kernel.log_dir`, `kernel.bundles`
 (a mapping of
-bundle name to `module:Class`); bundles
+bundle name to `module:Class`) and `kernel.bundles_metadata` (a mapping of bundle name to
+`{"path": ...}`, the directory the bundle's `get_path()` returns); bundles
 add theirs with
 `builder.set_parameter(name, value)`, the application with `@parameters`. They merge into
 nested mappings and never override: a leaf set twice is a `ParameterConflictError` naming
@@ -458,6 +459,13 @@ environment writes one file there — the engine's compiled factory code, see
 `kernel.log_dir` is where the project's processes write logs: `var/log` in the project
 directory. Logs are shared across environments, so unlike the cache it is not scoped to one.
 Nothing is created until something writes there.
+
+`kernel.bundles_metadata` tells a bundle where every active bundle's files are — the templates or
+translations it ships beside its code — wherever its package is installed. Each path is stored
+escaped, so a `%` in it is never read as a parameter reference: `get_parameter` at runtime
+returns it as written, while a bundle reading it during the build gets it escaped, as it would hand
+it on to `set_argument`, and calls `builder.get_parameter_bag().unescape_value(...)` to work with
+the path itself.
 
 ```python
 from typing import Annotated
@@ -1105,6 +1113,19 @@ Small pieces every bundle with named, configured services ends up needing:
   any hook from `build` on: wire a peer's integration only when the peer is there
   (`if bundle_active(builder, "logging"): ...`). It reads `kernel.bundles`, so before `build` it
   answers `False`.
+- **`bundle.get_path()`** — the directory of the package the bundle ships in, where the files it
+  ships beside its code are found: by default the directory of the top-level package its class is
+  defined in (the first directory of a namespace package), read from the imported package, never
+  from disk. Override it for a bundle whose files live elsewhere; a bundle defined in an
+  interactive session, in no directory, must. The kernel publishes every active bundle's as
+  `kernel.bundles_metadata` (see [Parameters](#parameters)), which is what another bundle reads.
+- **`alias_by_priority(builder, tag, interface)`** — in `process` or a compiler pass, aliases
+  every service tagged `tag` under `(interface, "<tag>.<index>")` and returns those qualifiers,
+  ordered by the tag's `priority` attribute (highest first; else the definition's priority, else
+  0; ties keep definition order; a decorating service is left out). Hand the qualifiers to the
+  service collecting them, which takes a `ServiceLocator` of `interface`, so it builds them in
+  that order without being handed the container. A tag whose `priority` is not an integer is an
+  `InvalidDefinitionError`.
 - **`await optional_service(container, T, qualifier)`** — the service, or `None` when the
   container does not provide it: a logger for the bundle's channel, when logging is active.
 - **`one_or_many(value)`** — a config field an application writes as one entry or several

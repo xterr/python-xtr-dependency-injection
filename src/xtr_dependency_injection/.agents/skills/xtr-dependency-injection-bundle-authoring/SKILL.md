@@ -27,6 +27,8 @@ Wiring an *application* is a different job: load the skill `xtr-dependency-injec
 | Optional peer the application decides on | no declaration; `bundle_active(builder, "orm")` before wiring |
 | Is a peer there? | `bundle_active(builder, "logging")` |
 | A service only if present | `await optional_service(container, LoggerInterface, "mail")` |
+| Where a bundle's files are | `def get_path(self)`; every active bundle's in `kernel.bundles_metadata` |
+| Tagged services in priority order | `alias_by_priority(builder, "mail.transport", TransportInterface)` in `process` |
 | Prove zero config | `await assert_zero_config(MailBundle)` |
 
 Everything is imported from `xtr_dependency_injection`; the testing helpers from
@@ -40,7 +42,7 @@ Deeper material lives beside this file:
 | [references/compiler-passes.md](references/compiler-passes.md) | `PassStage`, where a bundle's `process` runs, the built-in passes |
 | [references/autoconfiguration.md](references/autoconfiguration.md) | Claiming services by base type, or by a marker the library defines |
 | [references/config-and-parameters.md](references/config-and-parameters.md) | Config resolution order, `AliasOf`, parameters, `env()` placeholders, `Reference` |
-| [references/lifecycle-and-helpers.md](references/lifecycle-and-helpers.md) | Boot order, `bind_callable`, `is_container_supplied`, units of work, `named_factory` |
+| [references/lifecycle-and-helpers.md](references/lifecycle-and-helpers.md) | Boot order, `bind_callable`, `is_container_supplied`, units of work, `named_factory`, `get_path`, `alias_by_priority` |
 
 ## Package layout
 

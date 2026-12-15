@@ -15,7 +15,9 @@ around the container's life — the last two taking their container from
 
 from __future__ import annotations
 
+import sys
 from dataclasses import dataclass
+from pathlib import Path
 from typing import TYPE_CHECKING, Any, Final, final
 
 from xtr_dependency_injection.exception import BundleDefinitionError
@@ -99,6 +101,36 @@ class Bundle[ConfigT = NoConfig]:
 
     async def shutdown(self) -> None:
         """Run as the kernel shuts down, before the container closes. Does nothing by default."""
+
+    def get_path(self) -> str:
+        """Return the directory of the package this bundle ships in.
+
+        The files a bundle ships beside its code — templates, translations —
+        are found from here wherever the package is installed; the kernel
+        publishes it as ``kernel.bundles_metadata``. By default it is the
+        directory of the top-level package the bundle class is defined in, the
+        first of its directories for a namespace package. That package is
+        imported already — the class was defined in it — so nothing on disk is
+        read. Override it for a bundle whose files live elsewhere.
+
+        Raises:
+            BundleDefinitionError: If that package is in no directory, as one
+                defined in an interactive session is, or is not imported.
+        """
+        package = sys.modules.get(type(self).__module__.partition(".")[0])
+        if package is None:
+            raise BundleDefinitionError(
+                qualified_name(type(self)), "its package is not imported: override get_path"
+            )
+        location = getattr(package, "__file__", None)
+        if isinstance(location, str):
+            return str(Path(location).parent)
+        imported = package.__spec__
+        if imported is not None and imported.submodule_search_locations:
+            return imported.submodule_search_locations[0]
+        raise BundleDefinitionError(
+            qualified_name(type(self)), "its package is in no directory: override get_path"
+        )
 
     @classmethod
     def metadata(cls) -> BundleMetadata:

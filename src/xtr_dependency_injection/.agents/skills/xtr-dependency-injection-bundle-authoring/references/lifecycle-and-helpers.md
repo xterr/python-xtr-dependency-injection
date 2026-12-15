@@ -122,6 +122,8 @@ scoped or transient service ends with its unit and is never reset.
 | Helper | For |
 | --- | --- |
 | `bundle_active(builder, name)` | Whether bundle `name` is active in this build, from `build` onwards. It reads `kernel.bundles`, so earlier it answers `False` |
+| `bundle.get_path()` | The directory of the package the bundle ships in; the kernel publishes every active bundle's as `kernel.bundles_metadata` |
+| `alias_by_priority(builder, tag, interface)` | Aliases every service tagged `tag` under `interface`, by the tag's `priority`, and returns the qualifiers in that order |
 | `await optional_service(container, T, qualifier)` | The service, or `None` when the container does not provide it |
 | `named_factory(factory, name)` | Renames a factory function, so the report and its errors say `mail_spooler_bulk` rather than `spooler` for each |
 | `one_or_many(value)` | A config field written as one entry or several, as a tuple |
@@ -145,6 +147,50 @@ _ = services.set(_spooler_for(name), qualifier=name)
 
 A factory is registered under its annotated return type, so annotate it, and qualify every
 registration of one type.
+
+### Where a bundle's files are
+
+`get_path()` defaults to the directory of the top-level package the bundle class is defined in,
+the first directory of a namespace package, read from the imported package and never from disk.
+Override it when the bundle's files live elsewhere; a bundle defined in an interactive session is
+in no directory, and its default raises `BundleDefinitionError`.
+
+```python
+    @override
+    def get_path(self) -> str:
+        return str(Path(__file__).parent / "resources")
+```
+
+Another bundle finds those files through `kernel.bundles_metadata`, `{name: {"path": ...}}`,
+never by importing the bundle. The kernel stores the paths escaped, so a `%` in one is never
+read as a parameter reference; while building, `builder.get_parameter` returns them escaped, as
+`set_argument` takes them, so unescape them before working with the paths themselves:
+
+```python
+metadata = cast(
+    "Mapping[str, Mapping[str, str]]",
+    builder.get_parameter_bag().unescape_value(builder.get_parameter("kernel.bundles_metadata")),
+)
+templates = [str(Path(bundle["path"]) / "templates") for bundle in metadata.values()]
+```
+
+### Ordering tagged services
+
+`alias_by_priority(builder, tag, interface)` aliases every service tagged `tag` under
+`(interface, "<tag>.<index>")` and returns those qualifiers, by the tag's `priority` attribute,
+highest first: the highest when a service carries the tag twice, else the definition's priority,
+else 0; ties keep definition order. A service decorating another is left out, since it answers
+as the one it decorates. Call it from `process`, and hand the qualifiers to the service
+collecting them, which takes a `ServiceLocator` of `interface`:
+
+```python
+    @override
+    def process(self, builder: ContainerBuilder) -> None:
+        names = alias_by_priority(builder, "mail.transport", TransportInterface)
+        _ = builder.get_definition(Transports).set_argument("transport_names", names)
+```
+
+A tag whose `priority` is not an integer is an `InvalidDefinitionError`.
 
 ## What a service may ask for
 

@@ -28,6 +28,7 @@ from .cache_warmer import (
 from .compiler.before_after_sorter import sort_with_priorities
 from .compiler.compiler_pass_interface import CompilerPassInterface
 from .compiler.pass_stage import PassStage
+from .compiler.priority_tagged_service import alias_by_priority
 from .compiler.unit_participant_pass import UNIT_PARTICIPANT_TAG
 from .config import AliasOf, configure, env, one_or_many, parameters
 from .decorator import (
@@ -118,6 +119,7 @@ __all__ = [
     "WarmableInterface",
     "WarmedCache",
     "__version__",
+    "alias_by_priority",
     "as_alias",
     "as_bundle",
     "as_decorator",

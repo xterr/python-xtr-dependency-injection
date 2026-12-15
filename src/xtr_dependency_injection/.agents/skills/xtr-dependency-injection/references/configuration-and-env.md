@@ -54,7 +54,7 @@ environment.
 
 Named values injected by key. The kernel provides `kernel.name`, `kernel.package`, `kernel.environment`,
 `kernel.debug`, `kernel.project_dir`, `kernel.share_dir`, `kernel.cache_dir`,
-`kernel.build_dir`, `kernel.log_dir` and `kernel.bundles`; bundles add
+`kernel.build_dir`, `kernel.log_dir`, `kernel.bundles` and `kernel.bundles_metadata`; bundles add
 theirs; the application adds its own:
 
 ```python

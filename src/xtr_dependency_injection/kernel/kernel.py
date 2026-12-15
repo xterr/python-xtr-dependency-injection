@@ -800,13 +800,18 @@ def _register_kernel_parameters(  # noqa: PLR0913 — the kernel identity is a f
 
     The kernel exposes ``kernel.name``, ``kernel.package``, ``kernel.environment``,
     ``kernel.debug``, ``kernel.project_dir``, ``kernel.share_dir``,
-    ``kernel.cache_dir``, ``kernel.build_dir``, ``kernel.log_dir`` and
-    ``kernel.bundles``
-    (name → class) from the very beginning of the container build; every
-    bundle's hook may read them. ``kernel.build_dir``, where what is only ever
-    read goes, is the cache directory itself.
+    ``kernel.cache_dir``, ``kernel.build_dir``, ``kernel.log_dir``,
+    ``kernel.bundles`` (name → class) and ``kernel.bundles_metadata``
+    (name → ``{"path": bundle.get_path()}``) from the very beginning of the
+    container build; every bundle's hook may read them. ``kernel.build_dir``,
+    where what is only ever read goes, is the cache directory itself. A
+    bundle's path is stored escaped, so a ``%`` in it is never read as a
+    parameter reference: it resolves to the path as written.
     """
     bundles_map = {type(bundle).metadata().name: qualified_name(type(bundle)) for bundle in bundles}
+    bundles_metadata = {
+        type(bundle).metadata().name: {"path": bundle.get_path()} for bundle in bundles
+    }
     environment_cache = str(cache_dir(project_dir, environment))
     state.add_parameters(
         Origin("kernel", KERNEL_BUNDLE),
@@ -822,6 +827,7 @@ def _register_kernel_parameters(  # noqa: PLR0913 — the kernel identity is a f
                 "build_dir": environment_cache,
                 "log_dir": str(log_dir(project_dir)),
                 "bundles": bundles_map,
+                "bundles_metadata": state.parameter_bag.escape_value(bundles_metadata),
             }
         },
     )

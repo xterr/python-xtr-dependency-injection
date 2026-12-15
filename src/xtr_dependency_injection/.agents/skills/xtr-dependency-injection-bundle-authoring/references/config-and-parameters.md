@@ -59,7 +59,8 @@ They merge into nested mappings and never override: a leaf set twice is a
 `ParameterConflictError` naming both sources. The kernel provides `kernel.name`, `kernel.package`,
 `kernel.environment`, `kernel.debug`, `kernel.project_dir`, `kernel.share_dir`,
 `kernel.cache_dir` (`var/cache/<environment>`), `kernel.build_dir` (the same directory),
-`kernel.log_dir` (`var/log`) and `kernel.bundles`.
+`kernel.log_dir` (`var/log`), `kernel.bundles` and `kernel.bundles_metadata` (each bundle's
+`get_path()`, see [lifecycle-and-helpers.md](lifecycle-and-helpers.md#where-a-bundles-files-are)).
 
 `kernel.share_dir` is `var/share` in the project directory, owned by whoever owns the project.
 Write there for anything the application's processes share on one machine, never into the

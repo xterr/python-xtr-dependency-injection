@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import inspect
 from pathlib import Path
 from types import ModuleType
 from typing import cast, final, override
@@ -75,6 +76,45 @@ def test_the_kernel_registers_the_kernel_parameters() -> None:
     keys = cast("dict[object, object]", bundles_param).keys()
     assert "kernel" in keys
     assert "echo" in keys
+
+
+@as_bundle("relocated")
+class RelocatedBundle(Bundle):
+    """Ships its files apart from its code, under a path holding what reads as a reference."""
+
+    @override
+    def get_path(self) -> str:
+        return "/srv/%relocated%/files"
+
+
+def test_the_kernel_publishes_the_path_of_every_bundle() -> None:
+    compiled = Kernel(
+        "tests.fixtures.app_kernel",
+        bundles={EchoBundle: {"all": True}},
+        resources=(),
+        env="dev",
+    ).build()
+
+    assert compiled.container.get_parameter("kernel.bundles_metadata") == {
+        # kernel_bundle.py sits in xtr_dependency_injection/kernel/.
+        "kernel": {"path": str(Path(inspect.getfile(KernelBundle)).parents[1])},
+        # EchoBundle ships in tests/support/: its top-level package is tests/.
+        "echo": {"path": str(Path(__file__).parents[2])},
+    }
+
+
+def test_the_kernel_publishes_the_path_a_bundle_overrides_as_written() -> None:
+    compiled = Kernel(
+        "tests.fixtures.app_kernel",
+        bundles={RelocatedBundle: {"all": True}},
+        resources=(),
+        env="dev",
+    ).build()
+
+    metadata = cast(
+        "dict[str, dict[str, str]]", compiled.container.get_parameter("kernel.bundles_metadata")
+    )
+    assert metadata["relocated"] == {"path": "/srv/%relocated%/files"}
 
 
 @final
